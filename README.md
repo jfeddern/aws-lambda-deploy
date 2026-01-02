@@ -65,7 +65,7 @@ The required parameters depend on the deployment type:
 
 **For zip file deployments (default):**
 - `function-name` - Name of the Lambda function
-- `code-artifacts-dir` - Path to code artifacts directory
+- Either `code-artifacts-dir` (path to code artifacts directory) OR `zip-file` (path to pre-built .zip file)
 - `handler` - Function handler method
 - `runtime` - Function runtime identifier
 
@@ -93,6 +93,104 @@ As a first step, [GetFunctionConfiguration](https://docs.aws.amazon.com/lambda/l
           memory-size: 512
           timeout: 60
           environment: '{"ENV":"production","DEBUG":"true"}'
+```
+
+### Deploying Pre-built ZIP Files
+Deploy using a pre-built `.zip` file instead of building from source. This is useful for:
+- Multi-environment deployments (build once, deploy to dev/staging/prod)
+- Deploying the same artifact to multiple Lambda functions
+- Using artifacts from previous build steps or external sources
+
+**Simple example:**
+```yaml
+      - name: Deploy pre-built ZIP file
+        uses: aws-actions/aws-lambda-deploy@v1.1.0
+        with:
+          function-name: my-function-name
+          zip-file: path/to/function.zip
+          runtime: nodejs22.x
+          handler: index.handler
+```
+
+**Multi-environment example:**
+```yaml
+name: Deploy to Multiple Environments
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build application
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package as ZIP
+        run: |
+          cd dist
+          zip -r ../function.zip .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lambda-package
+          path: function.zip
+
+  deploy-dev:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: development
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lambda-package
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEV }}
+          aws-region: us-east-1
+
+      - name: Deploy to dev
+        uses: aws-actions/aws-lambda-deploy@v1.1.0
+        with:
+          function-name: my-function-dev
+          zip-file: function.zip
+          runtime: nodejs22.x
+          handler: index.handler
+          environment: '{"ENV":"development"}'
+
+  deploy-prod:
+    needs: [build, deploy-dev]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lambda-package
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_PROD }}
+          aws-region: us-east-1
+
+      - name: Deploy to production
+        uses: aws-actions/aws-lambda-deploy@v1.1.0
+        with:
+          function-name: my-function-prod
+          zip-file: function.zip
+          runtime: nodejs22.x
+          handler: index.handler
+          environment: '{"ENV":"production"}'
 ```
 
 ### Using S3 Deployment Method
@@ -186,7 +284,8 @@ Below are two commonly used Build examples for Node.js and Python:
 | `function-name` | Name of the Lambda function | Yes | |
 | `package-type` | Package type of the Lambda function (`Zip` or `Image`) | No | `Zip` |
 | `image-uri` | URI of the container image in Amazon ECR (required when package-type is `Image`) | No | |
-| `code-artifacts-dir` | Path to a directory of code artifacts to zip and deploy (required when package-type is `Zip`) | No | |
+| `code-artifacts-dir` | Path to a directory of code artifacts to zip and deploy (required when package-type is `Zip` and `zip-file` is not provided) | No | |
+| `zip-file` | Path to a pre-built .zip file to deploy (alternative to `code-artifacts-dir` for package-type `Zip`) | No | |
 | `handler` | Name of the function handler method (required when package-type is `Zip`) | No | `index.handler` |
 | `runtime` | Function runtime identifier (required when package-type is `Zip`) | No | `nodejs20.x` |
 | `s3-bucket` | S3 bucket name for Lambda deployment package. Uses S3 deployment method if provided | No | |

@@ -12,7 +12,10 @@ inputs:
     description: 'The URI of the container image in Amazon ECR. Required when package-type is "Image".'
     required: false
   code-artifacts-dir:
-    description: 'The path to a directory of code artifacts to zip and deploy to Lambda. Required when package-type is "Zip".'
+    description: 'The path to a directory of code artifacts to zip and deploy to Lambda. Required when package-type is "Zip" and zip-file is not provided.'
+    required: false
+  zip-file:
+    description: 'Path to a pre-built .zip file to deploy. When provided, code-artifacts-dir will be ignored and this ZIP will be used directly. Only applicable for package-type "Zip".'
     required: false
   handler:
     description: 'The name of the method within your code that Lambda calls to run your function. Required when package-type is "Zip".'

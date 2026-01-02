@@ -67,7 +67,7 @@ describe('Container Image Support Tests', () => {
       
       const result = originalValidations.validateAllInputs();
       expect(result.valid).toBe(false);
-      expect(core.setFailed).toHaveBeenCalledWith('code-artifacts-dir must be provided when package-type is "Zip"');
+      expect(core.setFailed).toHaveBeenCalledWith('Either code-artifacts-dir or zip-file must be provided when package-type is "Zip"');
     });
 
     test('should reject invalid package type', () => {

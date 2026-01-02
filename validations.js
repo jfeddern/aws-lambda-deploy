@@ -50,19 +50,60 @@ function validateRequiredInputs() {
     return { valid: false };
   }
 
-  let codeArtifactsDir, handler, runtime, imageUri;
+  let codeArtifactsDir, handler, runtime, imageUri, zipFile;
 
   if (packageType === 'Zip') {
-    // For Zip packages, require code-artifacts-dir, handler, and runtime
-    codeArtifactsDir = core.getInput('code-artifacts-dir');
-    if (!codeArtifactsDir) {
-      core.setFailed('code-artifacts-dir must be provided when package-type is "Zip"');
+    // For Zip packages, require either code-artifacts-dir or zip-file
+    codeArtifactsDir = core.getInput('code-artifacts-dir', { required: false });
+    zipFile = core.getInput('zip-file', { required: false });
+
+    // Validate mutual exclusivity
+    if (codeArtifactsDir && zipFile) {
+      core.setFailed('Cannot specify both code-artifacts-dir and zip-file. Use zip-file for pre-built packages or code-artifacts-dir to build from source.');
       return { valid: false };
+    }
+
+    // Require at least one
+    if (!codeArtifactsDir && !zipFile) {
+      core.setFailed('Either code-artifacts-dir or zip-file must be provided when package-type is "Zip"');
+      return { valid: false };
+    }
+
+    // Validate zip-file if provided
+    if (zipFile) {
+      try {
+        const workingDir = process.cwd();
+        const resolvedZipPath = validateAndResolvePath(zipFile, workingDir);
+
+        // Check if file exists
+        const fs = require('fs');
+        if (!fs.existsSync(resolvedZipPath)) {
+          core.setFailed(`zip-file path does not exist: ${zipFile}`);
+          return { valid: false };
+        }
+
+        // Check if it's a file (not a directory)
+        const stats = fs.statSync(resolvedZipPath);
+        if (!stats.isFile()) {
+          core.setFailed(`zip-file path is not a file: ${zipFile}`);
+          return { valid: false };
+        }
+
+        // Warn if it doesn't have .zip extension
+        if (!resolvedZipPath.toLowerCase().endsWith('.zip')) {
+          core.warning('zip-file should have .zip extension');
+        }
+
+        core.info(`Using pre-built ZIP file: ${resolvedZipPath}`);
+      } catch (error) {
+        core.setFailed(`Invalid zip-file path: ${error.message}`);
+        return { valid: false };
+      }
     }
 
     handler = core.getInput('handler', { required: false }) || 'index.handler';
     runtime = core.getInput('runtime', { required: false }) || 'nodejs20.x';
-    
+
     // Warn if Image-only parameters are provided with Zip package type
     imageUri = core.getInput('image-uri', { required: false });
     if (imageUri) {
@@ -86,6 +127,11 @@ function validateRequiredInputs() {
     if (codeArtifactsDir) {
       core.warning('code-artifacts-dir parameter is ignored when package-type is "Image"');
     }
+
+    zipFile = core.getInput('zip-file', { required: false });
+    if (zipFile) {
+      core.warning('zip-file parameter is ignored when package-type is "Image"');
+    }
   }
 
   return {
@@ -93,6 +139,7 @@ function validateRequiredInputs() {
     functionName,
     packageType,
     codeArtifactsDir,
+    zipFile,
     handler,
     runtime,
     imageUri

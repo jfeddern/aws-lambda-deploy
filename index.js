@@ -17,7 +17,7 @@ async function run() {
     }
 
     const {
-      functionName, codeArtifactsDir,
+      functionName, codeArtifactsDir, zipFile,
       ephemeralStorage, parsedMemorySize, timeout,
       role, codeSigningConfigArn, kmsKeyArn, sourceKmsKeyArn,
       vpcConfig, deadLetterConfig, tracingConfig,
@@ -62,9 +62,39 @@ async function run() {
       }
     }
 
-    // Creating zip file
-    core.info(`Packaging code artifacts from ${codeArtifactsDir}`);
-    let finalZipPath = await packageCodeArtifacts(codeArtifactsDir);
+    // Determine ZIP file path
+    let finalZipPath;
+
+    if (zipFile) {
+      // Use pre-built ZIP file
+      finalZipPath = validations.validateAndResolvePath(zipFile, process.cwd());
+      core.info(`Using pre-built ZIP file: ${finalZipPath}`);
+
+      // Verify file exists and is readable
+      try {
+        await fs.access(finalZipPath, fs.constants.R_OK);
+        const stats = await fs.stat(finalZipPath);
+        core.info(`ZIP file size: ${stats.size} bytes`);
+
+        // Verify it's a valid ZIP file by attempting to read it
+        const AdmZip = require('adm-zip');
+        const verifyZip = new AdmZip(finalZipPath);
+        const entries = verifyZip.getEntries();
+        core.info(`ZIP file verified - contains ${entries.length} entries`);
+      } catch (error) {
+        if (error.code === 'EACCES') {
+          throw new Error(`Permission denied reading ZIP file: ${finalZipPath}`);
+        } else if (error.code === 'ENOENT') {
+          throw new Error(`ZIP file not found: ${finalZipPath}`);
+        } else {
+          throw new Error(`Failed to read or validate ZIP file: ${error.message}`);
+        }
+      }
+    } else {
+      // Package code artifacts from directory (existing behavior)
+      core.info(`Packaging code artifacts from ${codeArtifactsDir}`);
+      finalZipPath = await packageCodeArtifacts(codeArtifactsDir);
+    }
 
     // Create function
     await createFunction(client, {
